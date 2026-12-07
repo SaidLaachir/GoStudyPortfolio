@@ -1,0 +1,14 @@
+﻿{
+  "name": "gostudyportfolio-crypto-scripts",
+  "version": "1.0.0",
+  "description": "CLI scripts for AES-256-GCM encryption, Keccak-256 hashing, and decryption",
+  "scripts": {
+    "encrypt": "node encrypt.js",
+    "hash": "node hash-file.js",
+    "decrypt": "node decrypt.js"
+  },
+  "dependencies": {
+    "adm-zip": "^0.5.10",
+    "ethers": "^6.13.4"
+  }
+}
