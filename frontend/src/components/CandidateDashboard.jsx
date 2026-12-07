@@ -1,4 +1,4 @@
-﻿import React, { useState } from "react";
+import React, { useState } from "react";
 import { packageAndEncryptDossier } from "../utils/cryptoBrowser";
 import { uploadEncryptedFileToPinata } from "../utils/pinataService";
 

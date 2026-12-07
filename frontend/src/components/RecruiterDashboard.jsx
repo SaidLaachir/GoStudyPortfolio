@@ -1,4 +1,4 @@
-﻿import React, { useState } from "react";
+import React, { useState } from "react";
 import { fetchEncryptedFileFromIPFS } from "../utils/pinataService";
 import { computeKeccak256, decryptDossierPayload } from "../utils/cryptoBrowser";
 

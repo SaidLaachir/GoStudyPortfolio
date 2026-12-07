@@ -1,4 +1,4 @@
-﻿const PINATA_UPLOAD_URL = "https://api.pinata.cloud/pinning/pinFileToIPFS";
+const PINATA_UPLOAD_URL = "https://api.pinata.cloud/pinning/pinFileToIPFS";
 const DEFAULT_IPFS_GATEWAY = "https://gateway.pinata.cloud/ipfs";
 
 /**

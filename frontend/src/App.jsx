@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import { BrowserProvider, Contract } from "ethers";
 import {
   CONTRACT_ADDRESS,

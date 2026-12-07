@@ -1,4 +1,4 @@
-﻿import SecurePortfolioABI from "./SecurePortfolioABI.json";
+import SecurePortfolioABI from "./SecurePortfolioABI.json";
 
 // Replace with your deployed SecurePortfolio.sol address on zkSync Era Sepolia
 export const CONTRACT_ADDRESS = "0x0000000000000000000000000000000000000000";

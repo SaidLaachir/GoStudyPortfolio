@@ -1,4 +1,4 @@
-﻿import JSZip from "jszip";
+import JSZip from "jszip";
 import { keccak256 } from "ethers";
 
 function bytesToHex(bytes) {

@@ -1,4 +1,4 @@
-﻿import React, { useState } from "react";
+import React, { useState } from "react";
 import { computeKeccak256 } from "../utils/cryptoBrowser";
 
 export default function VerificationDashboard({ contract }) {

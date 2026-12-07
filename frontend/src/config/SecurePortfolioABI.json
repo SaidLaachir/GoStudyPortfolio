@@ -1,4 +1,4 @@
-﻿[
+[
   "constructor()",
   "event AdminRoleGranted(address indexed account, address indexed grantedBy)",
   "event AdminRoleRevoked(address indexed account, address indexed revokedBy)",
