@@ -1,0 +1,44 @@
+﻿{
+  "schemaVersion": "1.0.0",
+  "project": "GoStudyPortfolio (SecurePortfolio)",
+  "candidate": {
+    "fullName": "Said Laachir",
+    "email": "said.laachir.2004@gmail.com",
+    "institution": "Ecole Nationale de l'Intelligence Artificielle et du Digital (ENIAD) - Berkane",
+    "program": "Ingenierie Reseaux et Securite Informatique (IRSI)",
+    "academicYear": "2026-2027",
+    "walletAddress": "0x0000000000000000000000000000000000000000"
+  },
+  "documents": {
+    "01_Personal_Documents": [
+      "Identity_Document.pdf",
+      "CV.pdf"
+    ],
+    "02_Academic_Documents": [
+      "Baccalaureate.pdf",
+      "Enrollment_Certificate.pdf",
+      "Transcript_S5.pdf",
+      "Transcript_S6.pdf",
+      "Transcript_S7.pdf"
+    ],
+    "03_Internships": [
+      "Internship_Certificate.pdf"
+    ],
+    "04_Motivation": [
+      "Cover_Letter.pdf",
+      "Motivation_Letter.pdf"
+    ],
+    "05_Projects": [
+      "IoT_Project.pdf",
+      "Cloud_Project.pdf",
+      "Blockchain_Project.pdf"
+    ]
+  },
+  "skills": [
+    "Blockchain Engineering (Solidity, zkSync Era, Ethers.js)",
+    "Applied Cryptography (AES-256-GCM, Keccak-256)",
+    "Network & Information Security",
+    "Decentralized Storage (IPFS / Pinata)",
+    "Full-Stack Web3 Development (React, Node.js)"
+  ]
+}
