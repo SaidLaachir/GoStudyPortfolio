@@ -5,6 +5,7 @@ import {
   CONTRACT_ABI,
   ZKSYNC_SEPOLIA_CONFIG
 } from "./config/contractConfig";
+import RoleLanding from "./components/RoleLanding";
 import Navbar from "./components/Navbar";
 import CandidateDashboard from "./components/CandidateDashboard";
 import RecruiterDashboard from "./components/RecruiterDashboard";
@@ -16,7 +17,7 @@ export default function App() {
   const [chainId, setChainId] = useState(null);
   const [contract, setContract] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [activeTab, setActiveTab] = useState("candidate");
+  const [selectedRole, setSelectedRole] = useState(null); // null = Role Selection Landing Page
 
   const initWeb3 = async () => {
     if (!window.ethereum) {
@@ -81,14 +82,25 @@ export default function App() {
     }
   }, []);
 
+  // Isolated Entry Screen: Role Selection Portal
+  if (!selectedRole) {
+    return (
+      <RoleLanding
+        onSelectRole={(role) => setSelectedRole(role)}
+        account={account}
+        onConnectWallet={initWeb3}
+      />
+    );
+  }
+
   return (
     <div className="app-shell">
       <Navbar
         account={account}
         chainId={chainId}
         isAdmin={isAdmin}
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        selectedRole={selectedRole}
+        onSwitchRole={() => setSelectedRole(null)}
         onConnectWallet={initWeb3}
         onSwitchNetwork={switchToZkSyncSepolia}
       />
@@ -102,16 +114,16 @@ export default function App() {
       )}
 
       <main className="main-content">
-        {activeTab === "candidate" && (
+        {selectedRole === "candidate" && (
           <CandidateDashboard contract={contract} account={account} />
         )}
-        {activeTab === "recruiter" && (
+        {selectedRole === "recruiter" && (
           <RecruiterDashboard contract={contract} account={account} />
         )}
-        {activeTab === "verification" && (
+        {selectedRole === "verification" && (
           <VerificationDashboard contract={contract} />
         )}
-        {activeTab === "admin" && (
+        {selectedRole === "admin" && (
           <AdminDashboard contract={contract} account={account} />
         )}
       </main>
