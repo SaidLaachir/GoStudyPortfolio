@@ -41,7 +41,7 @@ export default function Navbar({
           className={activeTab === "admin" ? "tab-btn active" : "tab-btn"}
           onClick={() => setActiveTab("admin")}
         >
-          Admin Governance {isAdmin ? "â˜…" : ""}
+          Admin Governance {isAdmin ? "★" : ""}
         </button>
       </nav>
 

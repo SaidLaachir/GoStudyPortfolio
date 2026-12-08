@@ -15,7 +15,7 @@ export default function CandidateDashboard({ contract, account }) {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [institution, setInstitution] = useState("ENIAD - Berkane");
-  const [program, setProgram] = useState("IngÃ©nierie RÃ©seaux et SÃ©curitÃ© Informatique (IRSI)");
+  const [program, setProgram] = useState("Ingénierie Réseaux et Sécurité Informatique (IRSI)");
   const [skills, setSkills] = useState("Solidity, zkSync Era, AES-256-GCM, IPFS, React");
 
   // Documents list
@@ -200,7 +200,7 @@ export default function CandidateDashboard({ contract, account }) {
 
   return (
     <div className="dashboard-container">
-      <h2>Candidate Dashboard â€” Dossier Creation, Encryption & Access Governance</h2>
+      <h2>Candidate Dashboard — Dossier Creation, Encryption & Access Governance</h2>
 
       {statusMessage && <div className="status-banner">{statusMessage}</div>}
 

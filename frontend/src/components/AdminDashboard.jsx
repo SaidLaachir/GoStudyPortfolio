@@ -67,7 +67,7 @@ export default function AdminDashboard({ contract, account }) {
 
   return (
     <div className="dashboard-container">
-      <h2>Blockchain Administrator Dashboard â€” Contract Governance</h2>
+      <h2>Blockchain Administrator Dashboard — Contract Governance</h2>
 
       {statusMessage && <div className="status-banner">{statusMessage}</div>}
 

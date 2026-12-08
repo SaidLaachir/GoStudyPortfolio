@@ -70,7 +70,7 @@ export default function VerificationDashboard({ contract }) {
 
   return (
     <div className="dashboard-container">
-      <h2>Verification Dashboard â€” Public & Cryptographic Integrity Audit</h2>
+      <h2>Verification Dashboard — Public & Cryptographic Integrity Audit</h2>
 
       {statusMessage && <div className="status-banner">{statusMessage}</div>}
 
@@ -117,8 +117,8 @@ export default function VerificationDashboard({ contract }) {
           <div className={verificationResult ? "verify-box valid" : "verify-box invalid"}>
             <strong>
               {verificationResult
-                ? "AUTHENTIC â€” Keccak-256 Digest Matches On-Chain Record"
-                : "TAMPERED / MISMATCH â€” Hash Does Not Match On-Chain Record"}
+                ? "AUTHENTIC — Keccak-256 Digest Matches On-Chain Record"
+                : "TAMPERED / MISMATCH — Hash Does Not Match On-Chain Record"}
             </strong>
           </div>
         )}

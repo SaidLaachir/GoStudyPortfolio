@@ -95,7 +95,7 @@ export default function RecruiterDashboard({ contract, account }) {
 
   return (
     <div className="dashboard-container">
-      <h2>Recruiter Dashboard â€” Authorized Access, Verification & Decryption</h2>
+      <h2>Recruiter Dashboard — Authorized Access, Verification & Decryption</h2>
 
       {statusMessage && <div className="status-banner">{statusMessage}</div>}
 
@@ -135,7 +135,7 @@ export default function RecruiterDashboard({ contract, account }) {
             <p><strong>Recomputed Local Hash:</strong> <code>{localHash}</code></p>
             <p>
               <strong>Integrity Status:</strong>{" "}
-              {hashValid ? "VALID â€” Exact Match (0x...)" : "INVALID â€” Hash Mismatch"}
+              {hashValid ? "VALID — Exact Match (0x...)" : "INVALID — Hash Mismatch"}
             </p>
           </div>
         )}
