@@ -63,7 +63,7 @@ export default function Navbar({
         <div className="ump-logo-slot compact" title="Université Mohammed Premier - ENIAD Berkane">
           {!logoError ? (
             <img
-              src="/ump-logo.png"
+              src="C:\\Users\\saidl\\Documents\\Coding\\BLOCKCHAIN PR\\GoStudyPortfolio\\frontend\\src\\ump-logo.png"
               alt="UMP - ENIAD Logo"
               className="ump-logo-img"
               onError={() => setLogoError(true)}
