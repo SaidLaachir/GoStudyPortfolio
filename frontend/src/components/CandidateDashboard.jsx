@@ -2,7 +2,20 @@ import React, { useState } from "react";
 import { packageAndEncryptDossier } from "../utils/cryptoBrowser";
 import { uploadEncryptedFileToPinata } from "../utils/pinataService";
 
-const DOCUMENT_CATEGORIES = [
+const INSTITUTIONS = [
+  "École Nationale de l'Intelligence Artificielle et du Digital (ENIAD) - Berkane",
+  "École Nationale de l'Ingénierie Alimentaire (ENIA) - Berkane",
+  "Faculté des Sciences de la Société de Berkane (FSSB)"
+];
+
+const SPECIALITIES = [
+  "Ingénierie Réseaux et Sécurité Informatique (IRSI)",
+  "Intelligence Artificielle (IA)",
+  "Robotique et Objets Connectés (ROC)",
+  "Génie Informatique (GINF)"
+];
+
+const CATEGORIES = [
   "01_Personal_Documents",
   "02_Academic_Documents",
   "03_Internships",
@@ -11,290 +24,361 @@ const DOCUMENT_CATEGORIES = [
 ];
 
 export default function CandidateDashboard({ contract, account }) {
-  // Profile fields
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [institution, setInstitution] = useState("ENIAD - Berkane");
-  const [program, setProgram] = useState("Ingénierie Réseaux et Sécurité Informatique (IRSI)");
-  const [skills, setSkills] = useState("Solidity, zkSync Era, AES-256-GCM, IPFS, React");
+  const [profile, setProfile] = useState({
+    fullName: "Casual Candidate",
+    email: "casual.candidate@ump.ac.ma",
+    institution: INSTITUTIONS[0],
+    program: SPECIALITIES[0],
+    skills: "Solidity, zkSync Era, Cryptography, React"
+  });
 
-  // Documents list
-  const [selectedCategory, setSelectedCategory] = useState(DOCUMENT_CATEGORIES[0]);
-  const [documents, setDocuments] = useState([]);
+  const [selectedCategory, setSelectedCategory] = useState(CATEGORIES[0]);
+  const [filesByCategory, setFilesByCategory] = useState({
+    "01_Personal_Documents": [],
+    "02_Academic_Documents": [],
+    "03_Internships": [],
+    "04_Motivation": [],
+    "05_Projects": []
+  });
 
-  // Encryption & IPFS state
-  const [pinataJwt, setPinataJwt] = useState("");
   const [encryptedResult, setEncryptedResult] = useState(null);
+  const [pinataJwt, setPinataJwt] = useState("");
   const [ipfsCid, setIpfsCid] = useState("");
-  const [portfolioHash, setPortfolioHash] = useState("");
+  const [onChainHash, setOnChainHash] = useState("");
+  const [onChainPortfolio, setOnChainPortfolio] = useState(null);
 
-  // Recruiter Access Control state
-  const [recruiterAddress, setRecruiterAddress] = useState("");
-  const [checkRecruiterAddr, setCheckRecruiterAddr] = useState("");
+  const [recruiterAddr, setRecruiterAddr] = useState("");
   const [recruiterStatus, setRecruiterStatus] = useState(null);
-
-  // My On-Chain Portfolio state
-  const [myPortfolio, setMyPortfolio] = useState(null);
-  const [statusMessage, setStatusMessage] = useState("");
+  const [statusMsg, setStatusMsg] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const handleAddFiles = (e) => {
-    const files = Array.from(e.target.files || []);
-    const newDocs = files.map((file) => ({
-      category: selectedCategory,
-      file
+  const handleFileChange = (e) => {
+    const newFiles = Array.from(e.target.files);
+    if (!newFiles.length) return;
+    setFilesByCategory((prev) => ({
+      ...prev,
+      [selectedCategory]: [...prev[selectedCategory], ...newFiles]
     }));
-    setDocuments((prev) => [...prev, ...newDocs]);
+    e.target.value = "";
   };
 
-  const handleRemoveDoc = (index) => {
-    setDocuments((prev) => prev.filter((_, i) => i !== index));
+  const removeFile = (category, index) => {
+    setFilesByCategory((prev) => ({
+      ...prev,
+      [category]: prev[category].filter((_, idx) => idx !== index)
+    }));
   };
 
   const handleEncryptDossier = async () => {
     try {
       setLoading(true);
-      setStatusMessage("Packaging dossier into ZIP and encrypting with AES-256-GCM...");
+      setStatusMsg("Packaging ZIP archive and encrypting locally with AES-256-GCM...");
 
-      const portfolioPayload = {
-        schemaVersion: "1.0.0",
-        candidate: {
-          fullName,
-          email,
-          institution,
-          program,
-          walletAddress: account || "Not connected"
-        },
-        skills: skills.split(",").map((s) => s.trim()).filter(Boolean),
-        filesCount: documents.length,
+      const portfolioJson = {
+        candidateWallet: account || "0x0000000000000000000000000000000000000000",
+        fullName: profile.fullName,
+        email: profile.email,
+        institution: profile.institution,
+        program: profile.program,
+        skills: profile.skills
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
         generatedAt: new Date().toISOString()
       };
 
-      const result = await packageAndEncryptDossier(portfolioPayload, documents);
+      const result = await packageAndEncryptDossier(portfolioJson, filesByCategory);
       setEncryptedResult(result);
-      setPortfolioHash(result.portfolioHash);
-      setStatusMessage("Encryption complete! Save your AES-256 secret key securely off-chain.");
+      setOnChainHash(result.keccak256Hash);
+      setStatusMsg(
+        "Dossier encrypted locally! Download candidate-key.hex and upload candidate-dossier.enc to IPFS."
+      );
     } catch (err) {
-      setStatusMessage(`Encryption error: ${err.message}`);
+      console.error(err);
+      setStatusMsg(`Encryption failed: ${err.message}`);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleDownloadEncryptedFile = () => {
-    if (!encryptedResult) return;
-    const blob = new Blob([encryptedResult.encryptedBytes], { type: "application/octet-stream" });
+  const downloadBlob = (data, filename, mimeType = "application/octet-stream") => {
+    const blob = new Blob([data], { type: mimeType });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "candidate-dossier.enc";
-    a.click();
-  };
-
-  const handleDownloadKeyFile = () => {
-    if (!encryptedResult) return;
-    const blob = new Blob([encryptedResult.keyHex], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "candidate-key.hex";
-    a.click();
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleUploadToPinata = async () => {
     if (!encryptedResult) {
-      setStatusMessage("Please encrypt your dossier first.");
+      setStatusMsg("Encrypt your dossier first before uploading to IPFS.");
       return;
     }
+    if (!pinataJwt.trim()) {
+      setStatusMsg("Enter your Pinata JWT token, or upload candidate-dossier.enc manually on Pinata and paste the CID.");
+      return;
+    }
+
     try {
       setLoading(true);
-      setStatusMessage("Uploading encrypted archive to IPFS via Pinata...");
-      const cid = await uploadEncryptedFileToPinata(encryptedResult.encryptedBytes, pinataJwt);
+      setStatusMsg("Uploading encrypted dossier binary to IPFS via Pinata...");
+      const cid = await uploadEncryptedFileToPinata(
+        encryptedResult.encryptedBytes,
+        "candidate-dossier.enc",
+        pinataJwt.trim()
+      );
       setIpfsCid(cid);
-      setStatusMessage(`Pinned to IPFS successfully! CID: ${cid}`);
+      setStatusMsg(`Pinned to IPFS successfully! CID: ${cid}`);
     } catch (err) {
-      setStatusMessage(`Pinata error: ${err.message}`);
+      console.error(err);
+      setStatusMsg(`Pinata upload failed: ${err.message}`);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleRegisterOnChain = async () => {
+  const handleRegisterPortfolio = async () => {
     if (!contract) {
-      setStatusMessage("Connect MetaMask first.");
+      setStatusMsg("Connect MetaMask on zkSync Era Sepolia with a configured CONTRACT_ADDRESS.");
       return;
     }
-    if (!ipfsCid.trim() || !portfolioHash.trim()) {
-      setStatusMessage("Both IPFS CID and Keccak-256 Portfolio Hash are required.");
+    if (!ipfsCid.trim() || !onChainHash.trim()) {
+      setStatusMsg("Both IPFS CID and Keccak-256 hash are required.");
       return;
     }
+
     try {
       setLoading(true);
-      setStatusMessage("Submitting createPortfolio transaction to zkSync Era Sepolia...");
-      const tx = await contract.createPortfolio(ipfsCid.trim(), portfolioHash.trim());
+      setStatusMsg("Submitting createPortfolio transaction to zkSync Era Sepolia...");
+      const tx = await contract.createPortfolio(ipfsCid.trim(), onChainHash.trim());
       await tx.wait();
-      setStatusMessage(`Portfolio anchored on-chain! Tx Hash: ${tx.hash}`);
-      await fetchMyPortfolio();
+      setStatusMsg(`Portfolio anchored on-chain! Transaction hash: ${tx.hash}`);
+      await handleLoadMyPortfolio();
     } catch (err) {
-      setStatusMessage(`Blockchain error: ${err.reason || err.message}`);
+      console.error(err);
+      setStatusMsg(`On-chain registration failed: ${err.reason || err.message}`);
     } finally {
       setLoading(false);
     }
   };
 
-  const fetchMyPortfolio = async () => {
+  const handleLoadMyPortfolio = async () => {
     if (!contract || !account) return;
     try {
-      const data = await contract.getPortfolio(account);
-      setMyPortfolio({
-        ipfsCID: data[0],
-        portfolioHash: data[1],
-        createdAt: new Date(Number(data[2]) * 1000).toLocaleString(),
-        updatedAt: new Date(Number(data[3]) * 1000).toLocaleString(),
-        version: Number(data[4])
+      setLoading(true);
+      const [cid, hash, createdAt, updatedAt, version] = await contract.getPortfolio(account);
+      setOnChainPortfolio({
+        cid,
+        hash,
+        createdAt: new Date(Number(createdAt) * 1000).toLocaleString(),
+        updatedAt: new Date(Number(updatedAt) * 1000).toLocaleString(),
+        version: Number(version)
       });
-    } catch {
-      setMyPortfolio(null);
+      setStatusMsg("Loaded active on-chain portfolio metadata.");
+    } catch (err) {
+      console.error(err);
+      setStatusMsg(`Could not load portfolio: ${err.reason || err.message}`);
+    } finally {
+      setLoading(false);
     }
   };
 
   const handleAuthorizeRecruiter = async () => {
-    if (!contract || !recruiterAddress) return;
+    if (!contract || !recruiterAddr.trim()) return;
     try {
       setLoading(true);
-      setStatusMessage("Authorizing recruiter on zkSync Era Sepolia...");
-      const tx = await contract.authorizeRecruiter(recruiterAddress.trim());
+      setStatusMsg("Authorizing recruiter on zkSync Era Sepolia...");
+      const tx = await contract.authorizeRecruiter(recruiterAddr.trim());
       await tx.wait();
-      setStatusMessage(`Recruiter ${recruiterAddress} authorized!`);
+      setRecruiterStatus(true);
+      setStatusMsg(`Recruiter ${recruiterAddr.trim()} authorized!`);
     } catch (err) {
-      setStatusMessage(`Authorization failed: ${err.reason || err.message}`);
+      console.error(err);
+      setStatusMsg(`Authorization failed: ${err.reason || err.message}`);
     } finally {
       setLoading(false);
     }
   };
 
   const handleRevokeRecruiter = async () => {
-    if (!contract || !recruiterAddress) return;
+    if (!contract || !recruiterAddr.trim()) return;
     try {
       setLoading(true);
-      setStatusMessage("Revoking recruiter access on zkSync Era Sepolia...");
-      const tx = await contract.revokeRecruiter(recruiterAddress.trim());
+      setStatusMsg("Revoking recruiter access on zkSync Era Sepolia...");
+      const tx = await contract.revokeRecruiter(recruiterAddr.trim());
       await tx.wait();
-      setStatusMessage(`Recruiter ${recruiterAddress} revoked!`);
+      setRecruiterStatus(false);
+      setStatusMsg(`Recruiter ${recruiterAddr.trim()} revoked!`);
     } catch (err) {
-      setStatusMessage(`Revocation failed: ${err.reason || err.message}`);
+      console.error(err);
+      setStatusMsg(`Revocation failed: ${err.reason || err.message}`);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleCheckAuthorization = async () => {
-    if (!contract || !account || !checkRecruiterAddr) return;
+  const handleCheckRecruiter = async () => {
+    if (!contract || !account || !recruiterAddr.trim()) return;
     try {
-      const isAuth = await contract.isRecruiterAuthorized(account, checkRecruiterAddr.trim());
-      setRecruiterStatus(isAuth);
+      const authorized = await contract.isRecruiterAuthorized(account, recruiterAddr.trim());
+      setRecruiterStatus(authorized);
+      setStatusMsg(
+        authorized
+          ? "Status check: Recruiter IS currently authorized."
+          : "Status check: Recruiter is NOT authorized."
+      );
     } catch (err) {
-      setStatusMessage(`Check failed: ${err.message}`);
+      console.error(err);
+      setStatusMsg(`Check failed: ${err.reason || err.message}`);
     }
   };
 
+  const totalAttachedFiles = Object.values(filesByCategory).reduce(
+    (sum, arr) => sum + arr.length,
+    0
+  );
+
   return (
     <div className="dashboard-container">
-      <h2>Candidate Dashboard — Dossier Creation, Encryption & Access Governance</h2>
+      <h2>Candidate Dashboard — Dossier Creation, Encryption &amp; Access Governance</h2>
 
-      {statusMessage && <div className="status-banner">{statusMessage}</div>}
+      {statusMsg && <div className="status-banner">{statusMsg}</div>}
 
       <div className="grid-2">
-        {/* Card 1: Profile & PDF Documents */}
+        {/* 1. Dossier Assembly & Local Encryption */}
         <section className="card">
-          <h3>1. Build Structured Portfolio & Attach PDFs</h3>
+          <h3>1. Assemble Dossier &amp; Client-Side AES-256-GCM Encryption</h3>
+
           <label>Full Name</label>
           <input
             type="text"
-            placeholder="Said Laachir"
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
+            value={profile.fullName}
+            onChange={(e) => setProfile({ ...profile, fullName: e.target.value })}
           />
 
-          <label>Academic / Contact Email</label>
+          <label>Academic Email</label>
           <input
             type="email"
-            placeholder="said.laachir.2004@gmail.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            value={profile.email}
+            onChange={(e) => setProfile({ ...profile, email: e.target.value })}
           />
 
           <label>Institution</label>
-          <input
-            type="text"
-            value={institution}
-            onChange={(e) => setInstitution(e.target.value)}
-          />
+          <select
+            value={profile.institution}
+            onChange={(e) => setProfile({ ...profile, institution: e.target.value })}
+          >
+            {INSTITUTIONS.map((inst) => (
+              <option key={inst} value={inst}>
+                {inst}
+              </option>
+            ))}
+          </select>
 
-          <label>Engineering Track / Program</label>
-          <input
-            type="text"
-            value={program}
-            onChange={(e) => setProgram(e.target.value)}
-          />
+          <label>Speciality / Track</label>
+          <select
+            value={profile.program}
+            onChange={(e) => setProfile({ ...profile, program: e.target.value })}
+          >
+            {SPECIALITIES.map((spec) => (
+              <option key={spec} value={spec}>
+                {spec}
+              </option>
+            ))}
+          </select>
 
           <label>Key Skills (comma-separated)</label>
           <input
             type="text"
-            value={skills}
-            onChange={(e) => setSkills(e.target.value)}
+            value={profile.skills}
+            onChange={(e) => setProfile({ ...profile, skills: e.target.value })}
           />
 
-          <div className="file-upload-box">
-            <label>Select Dossier Folder Category</label>
-            <select
-              value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
-            >
-              {DOCUMENT_CATEGORIES.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
+          <hr />
 
-            <input type="file" accept=".pdf" multiple onChange={handleAddFiles} />
-          </div>
+          <label>Attach PDF Documents by Category ({totalAttachedFiles} attached)</label>
+          <select
+            value={selectedCategory}
+            onChange={(e) => setSelectedCategory(e.target.value)}
+          >
+            {CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat} ({filesByCategory[cat].length} files)
+              </option>
+            ))}
+          </select>
 
-          {documents.length > 0 && (
+          <input
+            type="file"
+            accept=".pdf,.png,.jpg,.jpeg,.json"
+            multiple
+            onChange={handleFileChange}
+            style={{ marginTop: "0.6rem" }}
+          />
+
+          {totalAttachedFiles > 0 && (
             <ul className="doc-list">
-              {documents.map((doc, idx) => (
-                <li key={idx}>
-                  <span>
-                    <strong>{doc.category}/</strong>
-                    {doc.file.name}
-                  </span>
-                  <button className="btn-small btn-danger" onClick={() => handleRemoveDoc(idx)}>
-                    Remove
-                  </button>
-                </li>
-              ))}
+              {CATEGORIES.map((cat) =>
+                filesByCategory[cat].map((file, idx) => (
+                  <li key={`${cat}-${idx}`}>
+                    <span>
+                      <strong>{cat}:</strong> {file.name}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-small"
+                      onClick={() => removeFile(cat, idx)}
+                    >
+                      Remove
+                    </button>
+                  </li>
+                ))
+              )}
             </ul>
           )}
 
-          <button className="btn btn-primary" onClick={handleEncryptDossier} disabled={loading}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={handleEncryptDossier}
+            disabled={loading}
+          >
             Encrypt Dossier (AES-256-GCM)
           </button>
 
           {encryptedResult && (
             <div className="crypto-output">
               <p>
-                <strong>Keccak-256 Hash:</strong> <code>{encryptedResult.portfolioHash}</code>
+                <strong>Keccak-256 Hash:</strong>{" "}
+                <code>{encryptedResult.keccak256Hash}</code>
               </p>
               <p>
-                <strong>AES-256 Key (Keep Secret!):</strong>{" "}
-                <code className="secret-key">{encryptedResult.keyHex}</code>
+                <strong>Secret AES-256 Key (Keep Private!):</strong>{" "}
+                <code className="secret-key">{encryptedResult.aesKeyHex}</code>
               </p>
               <div className="btn-row">
-                <button className="btn btn-secondary" onClick={handleDownloadEncryptedFile}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() =>
+                    downloadBlob(encryptedResult.encryptedBytes, "candidate-dossier.enc")
+                  }
+                >
                   Download candidate-dossier.enc
                 </button>
-                <button className="btn btn-warning" onClick={handleDownloadKeyFile}>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() =>
+                    downloadBlob(
+                      encryptedResult.aesKeyHex,
+                      "candidate-key.hex",
+                      "text/plain"
+                    )
+                  }
+                >
                   Download candidate-key.hex
                 </button>
               </div>
@@ -302,18 +386,20 @@ export default function CandidateDashboard({ contract, account }) {
           )}
         </section>
 
-        {/* Card 2: IPFS Pinata & zkSync Sepolia Registration */}
+        {/* 2. IPFS Storage & Blockchain Anchoring */}
         <section className="card">
-          <h3>2. Decentralized Storage (IPFS) & Blockchain Anchoring</h3>
+          <h3>2. Decentralized Storage (IPFS) &amp; Blockchain Anchoring</h3>
 
-          <label>Pinata JWT Token (Optional if uploading manually via Pinata Web)</label>
+          <label>Pinata JWT Token (optional — for direct browser upload)</label>
           <input
             type="password"
-            placeholder="Paste Pinata JWT to upload directly from browser..."
+            placeholder="eyJhbGciOiJIUzI1NiIs..."
             value={pinataJwt}
             onChange={(e) => setPinataJwt(e.target.value)}
           />
+
           <button
+            type="button"
             className="btn btn-secondary"
             onClick={handleUploadToPinata}
             disabled={loading || !encryptedResult}
@@ -326,7 +412,7 @@ export default function CandidateDashboard({ contract, account }) {
           <label>IPFS Content Identifier (CID)</label>
           <input
             type="text"
-            placeholder="bafybeig..."
+            placeholder="bafybeig... or Qm..."
             value={ipfsCid}
             onChange={(e) => setIpfsCid(e.target.value)}
           />
@@ -335,72 +421,95 @@ export default function CandidateDashboard({ contract, account }) {
           <input
             type="text"
             placeholder="0x..."
-            value={portfolioHash}
-            onChange={(e) => setPortfolioHash(e.target.value)}
+            value={onChainHash}
+            onChange={(e) => setOnChainHash(e.target.value)}
           />
 
-          <button className="btn btn-primary" onClick={handleRegisterOnChain} disabled={loading}>
-            Register / Update Portfolio on zkSync Sepolia
-          </button>
+          <div className="btn-row">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={handleRegisterPortfolio}
+              disabled={loading}
+            >
+              Register / Update Portfolio on zkSync Sepolia
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={handleLoadMyPortfolio}
+              disabled={loading || !contract}
+            >
+              Load My On-Chain Portfolio
+            </button>
+          </div>
 
-          <button className="btn btn-outline" onClick={fetchMyPortfolio}>
-            Load My On-Chain Portfolio
-          </button>
-
-          {myPortfolio && (
+          {onChainPortfolio && (
             <div className="info-box">
-              <p><strong>Version:</strong> v{myPortfolio.version}</p>
-              <p><strong>CID:</strong> <code>{myPortfolio.ipfsCID}</code></p>
-              <p><strong>Hash:</strong> <code>{myPortfolio.portfolioHash}</code></p>
-              <p><strong>Last Updated:</strong> {myPortfolio.updatedAt}</p>
+              <p>
+                <strong>Active Version:</strong> v{onChainPortfolio.version}
+              </p>
+              <p>
+                <strong>Stored CID:</strong> <code>{onChainPortfolio.cid}</code>
+              </p>
+              <p>
+                <strong>Stored Hash:</strong> <code>{onChainPortfolio.hash}</code>
+              </p>
+              <p>
+                <strong>Last Updated:</strong> {onChainPortfolio.updatedAt}
+              </p>
             </div>
           )}
         </section>
       </div>
 
-      {/* Card 3: Recruiter Access Governance */}
-      <section className="card full-width">
-        <h3>3. Recruiter Access Control & Revocation</h3>
-        <div className="grid-2">
-          <div>
-            <label>Recruiter Wallet Address</label>
-            <input
-              type="text"
-              placeholder="0xRecruiterAddress..."
-              value={recruiterAddress}
-              onChange={(e) => setRecruiterAddress(e.target.value)}
-            />
-            <div className="btn-row">
-              <button className="btn btn-success" onClick={handleAuthorizeRecruiter} disabled={loading}>
-                Authorize Recruiter
-              </button>
-              <button className="btn btn-danger" onClick={handleRevokeRecruiter} disabled={loading}>
-                Revoke Recruiter
-              </button>
-            </div>
-          </div>
+      {/* 3. Recruiter Access Control */}
+      <section className="card">
+        <h3>3. Recruiter Access Control &amp; Revocation</h3>
+        <label>Recruiter Wallet Address</label>
+        <input
+          type="text"
+          placeholder="0xRecruiterAddress..."
+          value={recruiterAddr}
+          onChange={(e) => setRecruiterAddr(e.target.value)}
+        />
 
-          <div>
-            <label>Verify Recruiter Permission Status</label>
-            <input
-              type="text"
-              placeholder="0xRecruiterAddress..."
-              value={checkRecruiterAddr}
-              onChange={(e) => setCheckRecruiterAddr(e.target.value)}
-            />
-            <button className="btn btn-secondary" onClick={handleCheckAuthorization}>
-              Check isRecruiterAuthorized()
-            </button>
-            {recruiterStatus !== null && (
-              <p className="status-tag">
-                Permission Status:{" "}
-                <strong className={recruiterStatus ? "text-green" : "text-red"}>
-                  {recruiterStatus ? "AUTHORIZED (true)" : "NOT AUTHORIZED (false)"}
-                </strong>
-              </p>
-            )}
-          </div>
+        <div className="btn-row">
+          <button
+            type="button"
+            className="btn btn-success"
+            onClick={handleAuthorizeRecruiter}
+            disabled={loading || !contract}
+          >
+            Authorize Recruiter
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={handleRevokeRecruiter}
+            disabled={loading || !contract}
+          >
+            Revoke Recruiter
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline"
+            onClick={handleCheckRecruiter}
+            disabled={loading || !contract}
+          >
+            Check isRecruiterAuthorized()
+          </button>
         </div>
+
+        {recruiterStatus !== null && (
+          <div className={`verify-box ${recruiterStatus ? "valid" : "invalid"}`}>
+            <strong>
+              {recruiterStatus
+                ? "AUTHORIZED (true) — Recruiter can access your IPFS CID & hash"
+                : "NOT AUTHORIZED (false) — Recruiter access is blocked"}
+            </strong>
+          </div>
+        )}
       </section>
     </div>
   );

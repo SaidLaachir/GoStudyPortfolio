@@ -2,8 +2,8 @@
   "schemaVersion": "1.0.0",
   "project": "GoStudyPortfolio (SecurePortfolio)",
   "candidate": {
-    "fullName": "Said Laachir",
-    "email": "said.laachir.2004@gmail.com",
+    "fullName": "Casual Candidate",
+    "email": "scandidate.apply@gmail.com",
     "institution": "Ecole Nationale de l'Intelligence Artificielle et du Digital (ENIAD) - Berkane",
     "program": "Ingenierie Reseaux et Securite Informatique (IRSI)",
     "academicYear": "2026-2027",
@@ -11,27 +11,19 @@
   },
   "documents": {
     "01_Personal_Documents": [
-      "Identity_Document.pdf",
-      "CV.pdf"
+      "CV - Casual Candidate.pdf"
     ],
     "02_Academic_Documents": [
-      "Baccalaureate.pdf",
-      "Enrollment_Certificate.pdf",
-      "Transcript_S5.pdf",
-      "Transcript_S6.pdf",
-      "Transcript_S7.pdf"
+      "Academic Transcripts (Years 1 & 2).pdf"
     ],
     "03_Internships": [
-      "Internship_Certificate.pdf"
+      "Internship Attestation & Summary.pdf"
     ],
     "04_Motivation": [
-      "Cover_Letter.pdf",
-      "Motivation_Letter.pdf"
+      "Motivation Letter - ENIAD IRSI.pdf"
     ],
     "05_Projects": [
-      "IoT_Project.pdf",
-      "Cloud_Project.pdf",
-      "Blockchain_Project.pdf"
+      "Technical Project Dossier - Campus Network & Monitoring.pdf"
     ]
   },
   "skills": [
