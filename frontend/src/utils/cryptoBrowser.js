@@ -1,6 +1,14 @@
 import JSZip from "jszip";
 import { keccak256 } from "ethers";
 
+const FOLDER_CATEGORIES = [
+  "01_Personal_Documents",
+  "02_Academic_Documents",
+  "03_Internships",
+  "04_Motivation",
+  "05_Projects"
+];
+
 function bytesToHex(bytes) {
   return Array.from(bytes)
     .map((b) => b.toString(16).padStart(2, "0"))
@@ -8,36 +16,74 @@ function bytesToHex(bytes) {
 }
 
 function hexToBytes(hex) {
-  const cleanHex = hex.trim().replace(/^0x/, "");
-  if (cleanHex.length !== 64) {
-    throw new Error("Invalid AES-256 key: expected 64 hexadecimal characters (256 bits).");
+  const clean = hex.trim().replace(/^0x/i, "");
+  if (clean.length !== 64) {
+    throw new Error("Invalid AES-256 key length. Expected 64 hexadecimal characters.");
   }
   const bytes = new Uint8Array(32);
   for (let i = 0; i < 32; i++) {
-    bytes[i] = parseInt(cleanHex.slice(i * 2, i * 2 + 2), 16);
+    bytes[i] = parseInt(clean.substr(i * 2, 2), 16);
   }
   return bytes;
 }
 
 /**
- * Packages candidate JSON metadata and uploaded PDF files into a ZIP archive,
- * encrypts it client-side using AES-256-GCM ([12B IV][16B AuthTag][Ciphertext]),
- * and computes the Keccak-256 hash of the resulting encrypted binary.
+ * Computes the Keccak-256 (0x...) hash of a Uint8Array or ArrayBuffer.
  */
-export async function packageAndEncryptDossier(portfolioData, uploadedFiles) {
+export function computeKeccak256(data) {
+  const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+  return keccak256(bytes);
+}
+
+/**
+ * Packages candidate-portfolio.json and categorized files into Candidate_Dossier/,
+ * compresses to ZIP, and encrypts using AES-256-GCM ([12B IV][16B Tag][Ciphertext]).
+ */
+export async function packageAndEncryptDossier(portfolioJson, uploadedFiles = {}) {
   const zip = new JSZip();
   const rootFolder = zip.folder("Candidate_Dossier");
 
-  rootFolder.file("candidate-portfolio.json", JSON.stringify(portfolioData, null, 2));
-
-  for (const item of uploadedFiles) {
-    const arrayBuffer = await item.file.arrayBuffer();
-    rootFolder.file(`${item.category}/${item.file.name}`, arrayBuffer);
+  // Create standardized directory structure
+  for (const category of FOLDER_CATEGORIES) {
+    rootFolder.folder(category);
   }
 
-  const zipUint8 = await zip.generateAsync({ type: "uint8array" });
+  // Write standardized JSON metadata
+  rootFolder.file(
+    "candidate-portfolio.json",
+    JSON.stringify(portfolioJson, null, 2)
+  );
 
-  // Generate 256-bit AES key & 96-bit random IV
+  // Support both object map ({ "01_Personal_Documents": [File] }) and iterable arrays
+  if (Array.isArray(uploadedFiles)) {
+    for (const item of uploadedFiles) {
+      const file = item?.file || item;
+      const category = item?.category || "01_Personal_Documents";
+      if (file && typeof file.arrayBuffer === "function") {
+        const buffer = await file.arrayBuffer();
+        rootFolder.folder(category).file(file.name, buffer);
+      }
+    }
+  } else if (uploadedFiles && typeof uploadedFiles === "object") {
+    for (const [category, fileList] of Object.entries(uploadedFiles)) {
+      if (!Array.isArray(fileList)) continue;
+      for (const file of fileList) {
+        if (file && typeof file.arrayBuffer === "function") {
+          const buffer = await file.arrayBuffer();
+          rootFolder.folder(category).file(file.name, buffer);
+        }
+      }
+    }
+  }
+
+  // Generate ZIP binary
+  const zipBytes = await zip.generateAsync({
+    type: "uint8array",
+    compression: "DEFLATE",
+    compressionOptions: { level: 6 }
+  });
+
+  // Generate 256-bit AES key and 96-bit IV
   const rawKey = window.crypto.getRandomValues(new Uint8Array(32));
   const iv = window.crypto.getRandomValues(new Uint8Array(12));
 
@@ -49,66 +95,58 @@ export async function packageAndEncryptDossier(portfolioData, uploadedFiles) {
     ["encrypt"]
   );
 
-  // Web Crypto API appends the 16-byte GCM authentication tag at the end of ciphertext
-  const encryptedBuffer = await window.crypto.subtle.encrypt(
-    { name: "AES-GCM", iv, tagLength: 128 },
-    cryptoKey,
-    zipUint8
+  // Web Crypto appends the 16-byte GCM authentication tag at the end of ciphertext
+  const encryptedWithTag = new Uint8Array(
+    await window.crypto.subtle.encrypt(
+      { name: "AES-GCM", iv, tagLength: 128 },
+      cryptoKey,
+      zipBytes
+    )
   );
 
-  const encryptedWithTag = new Uint8Array(encryptedBuffer);
-  const ciphertext = encryptedWithTag.slice(0, encryptedWithTag.length - 16);
-  const authTag = encryptedWithTag.slice(encryptedWithTag.length - 16);
+  const ciphertextLength = encryptedWithTag.length - 16;
+  const ciphertext = encryptedWithTag.slice(0, ciphertextLength);
+  const authTag = encryptedWithTag.slice(ciphertextLength);
 
-  // Match Node.js CLI binary layout: [12-byte IV][16-byte AuthTag][Ciphertext]
-  const finalPayload = new Uint8Array(12 + 16 + ciphertext.length);
-  finalPayload.set(iv, 0);
-  finalPayload.set(authTag, 12);
-  finalPayload.set(ciphertext, 28);
+  // Pack into [12B IV][16B AuthTag][Ciphertext] to match Node.js scripts/encrypt.js
+  const finalEncryptedBytes = new Uint8Array(12 + 16 + ciphertext.length);
+  finalEncryptedBytes.set(iv, 0);
+  finalEncryptedBytes.set(authTag, 12);
+  finalEncryptedBytes.set(ciphertext, 28);
 
-  const portfolioHash = keccak256(finalPayload);
-  const keyHex = bytesToHex(rawKey);
+  const keccak256Hash = computeKeccak256(finalEncryptedBytes);
+  const aesKeyHex = bytesToHex(rawKey);
 
   return {
-    encryptedBytes: finalPayload,
-    keyHex,
-    portfolioHash,
-    ivHex: bytesToHex(iv)
+    encryptedBytes: finalEncryptedBytes,
+    aesKeyHex,
+    keccak256Hash
   };
 }
 
 /**
- * Computes Keccak-256 over a Uint8Array or ArrayBuffer.
+ * Decrypts a [12B IV][16B AuthTag][Ciphertext] .enc buffer with a 64-char hex AES-256 key
+ * and extracts the ZIP contents.
  */
-export function computeKeccak256(bufferOrUint8) {
-  const bytes = bufferOrUint8 instanceof Uint8Array
-    ? bufferOrUint8
-    : new Uint8Array(bufferOrUint8);
-  return keccak256(bytes);
-}
+export async function decryptDossierPayload(encryptedBuffer, aesKeyHex) {
+  const encryptedBytes =
+    encryptedBuffer instanceof Uint8Array
+      ? encryptedBuffer
+      : new Uint8Array(encryptedBuffer);
 
-/**
- * Decrypts a candidate-dossier.enc binary using the recruiter's AES-256-GCM key
- * and extracts the list of files inside the decrypted ZIP archive.
- */
-export async function decryptDossierPayload(encryptedBytes, keyHex) {
-  const payload = encryptedBytes instanceof Uint8Array
-    ? encryptedBytes
-    : new Uint8Array(encryptedBytes);
-
-  if (payload.length < 28) {
-    throw new Error("Encrypted payload is invalid or corrupted.");
+  if (encryptedBytes.length <= 28) {
+    throw new Error("Encrypted file is corrupted or too short.");
   }
 
-  const rawKey = hexToBytes(keyHex);
-  const iv = payload.slice(0, 12);
-  const authTag = payload.slice(12, 28);
-  const ciphertext = payload.slice(28);
+  const rawKey = hexToBytes(aesKeyHex);
+  const iv = encryptedBytes.slice(0, 12);
+  const authTag = encryptedBytes.slice(12, 28);
+  const ciphertext = encryptedBytes.slice(28);
 
-  // Reconstruct Web Crypto expected buffer: [Ciphertext][16-byte AuthTag]
-  const combinedForWebCrypto = new Uint8Array(ciphertext.length + 16);
-  combinedForWebCrypto.set(ciphertext, 0);
-  combinedForWebCrypto.set(authTag, ciphertext.length);
+  // Reassemble [Ciphertext || 16B AuthTag] for Web Crypto API
+  const webCryptoPayload = new Uint8Array(ciphertext.length + 16);
+  webCryptoPayload.set(ciphertext, 0);
+  webCryptoPayload.set(authTag, ciphertext.length);
 
   const cryptoKey = await window.crypto.subtle.importKey(
     "raw",
@@ -118,31 +156,36 @@ export async function decryptDossierPayload(encryptedBytes, keyHex) {
     ["decrypt"]
   );
 
-  const decryptedZipBuffer = await window.crypto.subtle.decrypt(
-    { name: "AES-GCM", iv, tagLength: 128 },
-    cryptoKey,
-    combinedForWebCrypto
+  const decryptedZipBytes = new Uint8Array(
+    await window.crypto.subtle.decrypt(
+      { name: "AES-GCM", iv, tagLength: 128 },
+      cryptoKey,
+      webCryptoPayload
+    )
   );
 
-  const zip = await JSZip.loadAsync(decryptedZipBuffer);
+  const zip = await JSZip.loadAsync(decryptedZipBytes);
   const extractedFiles = [];
+  let portfolioJson = null;
 
-  for (const [relativePath, zipEntry] of Object.entries(zip.files)) {
-    if (!zipEntry.dir) {
-      const blob = await zipEntry.async("blob");
-      const textContent = relativePath.endsWith(".json")
-        ? await zipEntry.async("string")
-        : null;
-      extractedFiles.push({
-        path: relativePath,
-        blobUrl: URL.createObjectURL(blob),
-        textContent
-      });
+  const entries = Object.entries(zip.files);
+  for (const [relativePath, zipEntry] of entries) {
+    if (zipEntry.dir) continue;
+    if (relativePath.endsWith("candidate-portfolio.json")) {
+      const text = await zipEntry.async("string");
+      portfolioJson = JSON.parse(text);
     }
+    const fileData = await zipEntry.async("uint8array");
+    extractedFiles.push({
+      path: relativePath,
+      name: relativePath.split("/").pop(),
+      data: fileData
+    });
   }
 
   return {
-    zipBlobUrl: URL.createObjectURL(new Blob([decryptedZipBuffer], { type: "application/zip" })),
+    zipBytes: decryptedZipBytes,
+    portfolioJson,
     extractedFiles
   };
 }
